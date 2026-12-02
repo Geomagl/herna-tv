@@ -31,29 +31,38 @@
   var ctx = canvas.getContext("2d");
 
   var W = 900;
-  var av = { x: 160, vx: 0, facing: 1, state: "walk", timer: 3, t: 0, ph: 0, wantJuggle: false, kicked: false, speech: null, speechTimer: 0 };
+  var av = { x: 160, vx: 0, facing: 1, state: "walk", timer: 3, t: 0, ph: 0, view: 0, wantJuggle: false, kicked: false, speech: null, speechTimer: 0 };
   var ball = { x: 360, y: R, vx: 0, vy: 0, rot: 0, held: false };
+  var puffs = [];
   var speechTick = 4;
   window.__hernaAvatar = { av: av, ball: ball }; // pro ladění v konzoli
 
+  var DUR = { idle: 2.5, wave: 2, celebrate: 1.8, lie: 4.5, pushups: 4.5, fart: 1.8, finger: 2 };
   function text(id) { var el = document.getElementById(id); var t = el && el.textContent.trim(); return t && t !== "—" ? t : "Hráči"; }
   function setState(s, timer) { av.state = s; av.t = 0; av.timer = timer; av.kicked = false; }
   function startWalk() { setState("walk", 2.5 + Math.random() * 3.5); av.facing = Math.random() < 0.5 ? 1 : -1; }
-  function startChase(juggle) { setState("chase", 7); av.wantJuggle = juggle; }
+  function startChase(juggle) {
+    setState("chase", 7);
+    av.wantJuggle = juggle;
+    av.slideMode = !juggle && Math.random() < 0.3;
+    av.tripAt = Math.random() < 0.15 ? 0.5 + Math.random() : Infinity; // občas zakopne
+  }
   function doAction(a) {
-    if (av.state === "kick" || av.state === "juggle") return; // rozdělanou akci nepřerušujeme
+    // rozdělanou akci s míčem nebo na zemi nepřerušujeme
+    if (/^(kick|juggle|slide|fall|lie|pushups)$/.test(av.state)) return;
     if (a === "chase" || a === "juggle") startChase(a === "juggle");
     else if (a === "walk") startWalk();
-    else setState(a, a === "idle" ? 2.5 : 2);
+    else setState(a, DUR[a] || 2);
   }
   function nextState() {
     var r = Math.random();
-    if (r < 0.3) startWalk();
-    else if (r < 0.6) startChase(false);
-    else if (r < 0.72) startChase(true);
-    else if (r < 0.82) setState("idle", 2 + Math.random() * 2);
-    else if (r < 0.92) setState("wave", 2);
-    else setState("celebrate", 1.8);
+    if (r < 0.22) startWalk();
+    else if (r < 0.44) startChase(false);
+    else if (r < 0.53) startChase(true);
+    else {
+      var s = r < 0.58 ? "idle" : r < 0.63 ? "wave" : r < 0.68 ? "celebrate" : r < 0.75 ? "lie" : r < 0.83 ? "pushups" : r < 0.9 ? "fart" : "finger";
+      setState(s, DUR[s]);
+    }
   }
   function footX() { return av.x + av.facing * 5.5 * U; }
 
@@ -66,9 +75,11 @@
       if (av.x < 60) av.facing = 1; else if (av.x > W - 60) av.facing = -1;
       if (av.timer <= 0) nextState();
     } else if (av.state === "chase") {
-      var d = ball.x - av.x;
+      var d = ball.x - av.x, gap = Math.abs(d) - 5.5 * U;
       av.facing = d >= 0 ? 1 : -1;
-      if (Math.abs(d) - 5.5 * U > 4) speed = CFG.walkSpeed * 2.4;
+      if (av.t > av.tripAt) setState("fall", 2.4);
+      else if (av.slideMode && gap > 30 && gap < 110 && ball.y < R + 15) setState("slide", 1.1);
+      else if (gap > 4) speed = CFG.walkSpeed * 2.4;
       else if (ball.y < R + 25) {
         if (av.wantJuggle) { setState("juggle", 3 + Math.random() * 2.5); ball.held = true; }
         else setState("kick", 0.5);
@@ -87,7 +98,31 @@
       if (av.timer <= 0) { if (Math.random() < 0.35) setState("celebrate", 1.8); else startWalk(); }
     } else if (av.state === "juggle") {
       if (av.timer <= 0) setState("kick", 0.5);
+    } else if (av.state === "slide") {
+      speed = CFG.walkSpeed * 3.4 * Math.max(0, 1 - av.t / 0.8);
+      var ahead = (ball.x - av.x) * av.facing;
+      if (!av.kicked && ahead > 0 && ahead < 13 * U + 12 && ball.y < R + 20) {
+        av.kicked = true;
+        ball.vx = av.facing * (320 + Math.random() * 160);
+        ball.vy = 140 + Math.random() * 120;
+      }
+      if (av.timer <= 0) startWalk();
+    } else if (av.state === "fall") {
+      speed = CFG.walkSpeed * 2.4 * Math.max(0, 1 - av.t / 0.35);
+      if (av.timer <= 0) startWalk();
+    } else if (av.state === "fart") {
+      if (!av.kicked && av.t > 0.4) {
+        av.kicked = true;
+        for (var i = 0; i < 10; i++) {
+          puffs.push({ x: av.x - av.facing * 3 * U, y: -11 * U, vx: -av.facing * (15 + Math.random() * 45), vy: -(8 + Math.random() * 25), r: 6 + Math.random() * 6, life: 1.2 + Math.random() * 0.8 });
+        }
+        if (!av.speech) { av.speech = "Prrrr…"; av.speechTimer = 1.6; }
+      }
+      if (av.timer <= 0) nextState();
     } else if (av.timer <= 0) nextState();
+
+    av.view += Math.max(-dt * 4, Math.min(dt * 4, (FRONT[av.state] ? 1 : 0) - av.view));
+    puffs = puffs.filter(function (p) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.r += 22 * dt; return p.life > 0; });
 
     av.vx = av.facing * speed;
     av.x = Math.max(40, Math.min(W - 40, av.x + av.vx * dt));
@@ -112,17 +147,19 @@
     }
   }
 
-  // úhly končetin v radiánech, kladný = dopředu
+  // úhly končetin v radiánech, kladný = dopředu (zepředu = do strany nahoru); rot = náklon těla kolem boků
+  var STAND = { lf: 0, lb: 0, af: 0, ab: 0, rot: 0, hip: 12, jump: 0 };
+  var FRONT = { idle: 1, wave: 1, celebrate: 1, finger: 1 }; // tyhle akce dělá čelem k divákům
   function pose() {
-    var t = av.t, st = av.state, p = { lf: 0, lb: 0, af: 0, ab: 0, lean: 0, bob: 0, jump: 0 };
-    if (av.vx !== 0) {
+    var t = av.t, st = av.state, k = 1, p = { lf: 0, lb: 0, af: 0, ab: 0, rot: 0, hip: 12, jump: 0, finger: false };
+    if ((st === "walk" || st === "chase") && av.vx !== 0) {
       var run = st === "chase", A = run ? 0.95 : 0.55, s = Math.sin(av.ph);
       p.lf = A * s; p.lb = -A * s; p.af = -A * 0.9 * s; p.ab = A * 0.9 * s;
-      p.lean = run ? 0.14 : 0.03;
-      p.bob = Math.abs(Math.cos(av.ph)) * (run ? 0.9 : 0.4);
+      p.rot = run ? 0.14 : 0.03;
+      p.hip = 12 + Math.abs(Math.cos(av.ph)) * (run ? 0.9 : 0.4);
     } else if (st === "kick") {
       p.lf = t < 0.18 ? -0.9 * t / 0.18 : t < 0.3 ? -0.9 + 2.3 * (t - 0.18) / 0.12 : 1.4 * Math.max(0, 1 - (t - 0.3) / 0.2);
-      p.af = -0.5; p.ab = 0.6; p.lean = -0.08;
+      p.af = -0.5; p.ab = 0.6; p.rot = -0.08;
     } else if (st === "juggle") {
       var q = (t % JUGGLE_P) / JUGGLE_P;
       p.lf = 0.9 * Math.max(0, 1 - Math.min(q, 1 - q) / 0.18);
@@ -133,10 +170,31 @@
       p.lf = 0.25; p.lb = -0.15;
     } else if (st === "wave") {
       p.af = 2.7 + 0.35 * Math.sin(t * 10);
+    } else if (st === "finger") {
+      p.af = 2.75 + 0.06 * Math.sin(t * 16); p.ab = 0.1; p.finger = true;
+    } else if (st === "slide") {
+      k = Math.min(1, t / 0.12, av.timer / 0.3);
+      p.rot = -1.05; p.hip = 3.8; p.lf = 0.35; p.lb = 0.2; p.af = 0.9; p.ab = -0.5;
+    } else if (st === "fall") {
+      k = Math.min(1, t / 0.35, av.timer / 0.6);
+      p.rot = 1.5; p.hip = 2.7; p.af = p.ab = 2.6; p.lf = 0.15 * Math.sin(t * 9); p.lb = -p.lf;
+    } else if (st === "lie") {
+      k = Math.min(1, t / 0.5, av.timer / 0.5);
+      p.rot = -1.5; p.hip = 2.7; p.af = p.ab = 2.9; p.lb = 0.35;
+    } else if (st === "pushups") {
+      k = Math.min(1, t / 0.5, av.timer / 0.5);
+      // tělo se kývá kolem špiček, ruka dosahuje na zem
+      var b = 0.2 + 0.28 * (0.5 + 0.5 * Math.cos(t * 5)), sh = 1 + 23 * Math.sin(b);
+      p.rot = Math.PI / 2 - b; p.hip = 1 + 12 * Math.sin(b);
+      p.af = p.ab = p.rot + Math.acos(Math.min(1, sh / 12));
+    } else if (st === "fart") {
+      p.rot = 0.25; p.af = 0.3; p.ab = -0.4; p.jump = t > 0.4 && t < 0.55 ? 3 : 0;
     } else {
       p.af = 0.06 * Math.sin(t * 2); p.ab = -p.af;
-      p.bob = 0.08 * (1 + Math.sin(t * 2));
+      p.hip = 12 + 0.08 * (1 + Math.sin(t * 2));
     }
+    k = Math.max(0, k);
+    if (k < 1) for (var key in STAND) p[key] = STAND[key] + (p[key] - STAND[key]) * k;
     return p;
   }
 
@@ -144,40 +202,41 @@
     ctx.fillStyle = c; ctx.fillRect(x, y, w, h);
     if (shade) { ctx.fillStyle = "rgba(0,0,0,0.25)"; ctx.fillRect(x, y, w, h); }
   }
-  function leg(a, sh) {
-    ctx.save(); ctx.translate(0, -12); ctx.rotate(-a);
+  // noha/ruka z boku: x0 = posun kloubu (pro pohled zepředu), boot = šířka kopačky
+  function leg(x0, a, sh, boot) {
+    ctx.save(); ctx.translate(x0, -12); ctx.rotate(-a);
     part(-2, 0, 4, 4.5, C.red, sh);      // trenky
     part(-2, 4.5, 4, 1, C.skin, sh);     // koleno
     part(-2, 5.5, 4, 4.5, C.redD, sh);   // štulpna
-    part(-2, 10, 5.2, 2, C.white, sh);   // kopačka
+    part(-2, 10, boot, 2, C.white, sh);  // kopačka
     ctx.restore();
   }
-  function arm(a, sh) {
-    ctx.save(); ctx.translate(0, -23); ctx.rotate(-a);
+  function arm(x0, a, sh, finger) {
+    ctx.save(); ctx.translate(x0, -23); ctx.rotate(-a);
     part(-1.5, -1, 3, 10, C.red, sh);    // rukáv
     part(-1.7, 9, 3.4, 3, C.white, sh);  // rukavice
     part(-1.7, 9, 3.4, 0.7, C.whiteD, sh);
+    if (finger) { part(-1.7, 11.3, 3.4, 1.2, C.whiteD, sh); part(-0.5, 11.5, 1, 3.6, C.white, sh); }
     ctx.restore();
   }
-  function drawAvatar(floorY) {
-    var p = pose();
-    ctx.fillStyle = "rgba(0,0,0,0.28)";
-    ctx.beginPath(); ctx.ellipse(av.x, floorY, 6 * U, 1.3 * U, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.save();
-    ctx.translate(av.x, floorY - p.jump);
-    ctx.scale(av.facing * U, U);
-    ctx.translate(0, -p.bob);
-    ctx.rotate(p.lean);
-    arm(p.ab, true);
-    leg(p.lb, true);
-    leg(p.lf, false);
-    // dres
+  function hat(logoX) {
+    part(-5.5, -33, 11, 1, C.white);
+    part(-3.5, -39.5, 7, 6.5, C.white);
+    part(-3.5, -39.5, 1.2, 6.5, C.whiteD);
+    part(-3.5, -35.5, 7, 1.8, C.red);
+    part(logoX, -35.2, 1.2, 1.2, C.white);
+  }
+  function drawSide(p) {
+    ctx.translate(0, 12 - p.hip);
+    ctx.translate(0, -12); ctx.rotate(p.rot); ctx.translate(0, 12); // náklon kolem boků
+    arm(0, p.ab, true);
+    leg(0, p.lb, true, 5.2);
+    leg(0, p.lf, false, 5.2);
     part(-2.5, -24, 5, 12.5, C.grey);
     part(-2.5, -24, 1, 12.5, C.greyD);
     part(-2.5, -24, 5, 0.8, C.red);
     part(1.4, -22, 1.1, 4, C.red);
     part(-2.5, -13, 5, 1.5, C.red);
-    // hlava
     part(-4, -32, 8, 8, C.skin);
     part(-4, -32, 2.5, 6, C.hair);
     part(-1, -29, 1.5, 2, C.skinD);
@@ -186,13 +245,49 @@
     part(2.5, -29.8, 1, 1, C.black);
     part(0, -27, 4, 3, C.beard);
     part(-1.5, -26, 1.5, 2, C.beard);
-    // cylindr
-    part(-5.5, -33, 11, 1, C.white);
-    part(-3.5, -39.5, 7, 6.5, C.white);
-    part(-3.5, -39.5, 1.2, 6.5, C.whiteD);
-    part(-3.5, -35.5, 7, 1.8, C.red);
-    part(1.5, -35.2, 1.2, 1.2, C.white);
-    arm(p.af, false);
+    hat(1.5);
+    arm(0, p.af, false, p.finger);
+  }
+  function drawFront(p) {
+    ctx.translate(0, 12 - p.hip);
+    // zepředu: nohy se roztahují do stran, ruce zvedají bokem (pravá ruka = af)
+    leg(-2, -Math.abs(p.lb) * 0.5, false, 4);
+    leg(2, Math.abs(p.lf) * 0.5, false, 4);
+    part(-4, -24, 8, 12.5, C.grey);
+    part(-4, -24, 8, 0.8, C.red);
+    part(-1, -24, 2, 1.6, C.red);
+    part(1, -22.5, 2, 2, C.red);
+    part(1.5, -22, 1, 1, C.white);
+    part(-4, -13, 8, 1.5, C.red);
+    arm(-5.5, -p.ab, false);
+    arm(5.5, p.af, false, p.finger);
+    part(-4, -32, 8, 8, C.skin);
+    part(-4, -32, 8, 1, C.hair);
+    part(-4, -32, 0.8, 4, C.hair);
+    part(3.2, -32, 0.8, 4, C.hair);
+    part(-3, -30.8, 2, 0.6, C.hair);
+    part(1, -30.8, 2, 0.6, C.hair);
+    part(-3, -29.8, 1, 1, "#fff");
+    part(-2, -29.8, 1, 1, C.black);
+    part(1, -29.8, 1, 1, C.black);
+    part(2, -29.8, 1, 1, "#fff");
+    part(-0.5, -28.7, 1, 1.4, C.skinD);
+    part(-4, -27, 8, 3, C.beard);
+    part(-4, -28, 1, 1, C.beard);
+    part(3, -28, 1, 1, C.beard);
+    part(-1.5, -26.4, 3, 0.6, "#2e1b0f");
+    hat(-0.6);
+  }
+  function drawAvatar(floorY) {
+    var p = pose();
+    ctx.fillStyle = "rgba(0,0,0,0.28)";
+    ctx.beginPath(); ctx.ellipse(av.x, floorY, 6 * U, 1.3 * U, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.save();
+    ctx.translate(av.x, floorY - p.jump);
+    // otočka: bok se zúží na nulu, pak se rozšíří pohled zepředu
+    var v = av.view;
+    if (v < 0.5) { ctx.scale(av.facing * U * Math.max(0.001, 1 - 2 * v), U); drawSide(p); }
+    else { ctx.scale(U * (2 * v - 1), U); drawFront(p); }
     ctx.restore();
   }
   function drawBall(floorY) {
@@ -238,6 +333,10 @@
 
     update(dt);
     drawAvatar(floorY);
+    puffs.forEach(function (p) {
+      ctx.fillStyle = "rgba(130,165,55," + Math.min(0.55, p.life * 0.4) + ")";
+      ctx.beginPath(); ctx.arc(p.x, floorY + p.y, p.r, 0, Math.PI * 2); ctx.fill();
+    });
     drawBall(floorY);
 
     if (av.speech) {
