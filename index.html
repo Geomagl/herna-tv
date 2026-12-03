@@ -76,25 +76,37 @@
     background: #fff;
     color: #111;
     font-family: 'Barlow Condensed', Arial, sans-serif;
-    font-weight: 700;
-    font-size: 11px;
-    line-height: 1.3;
-    letter-spacing: 0.5px;
-    padding: 8px 10px;
+    font-weight: 800;
+    font-size: 16px;
+    line-height: 1.2;
+    letter-spacing: 0.2px;
+    padding: 12px 14px;
     border-radius: 10px 10px 2px 10px;
-    width: 180px;
+    width: 220px;
+    max-width: 220px;
     text-align: left;
-    box-shadow: 0 2px 12px rgba(0,0,0,0.5);
+    box-shadow: 0 4px 18px rgba(0,0,0,0.65);
     opacity: 0;
-    transform: scale(0.8) translateY(4px);
+    transform: scale(0.88) translateY(8px);
     transform-origin: bottom right;
-    transition: opacity 0.3s, transform 0.3s;
+    transition: opacity 0.28s ease-out, transform 0.28s ease-out;
     pointer-events: none;
     z-index: 10;
   }
   .bubble.visible {
     opacity: 1;
     transform: scale(1) translateY(0);
+  }
+  .bubble-text {
+    display: block;
+    transform-origin: left center;
+  }
+  .bubble.text-in .bubble-text {
+    animation: bubbleTextIn 0.45s ease-out both;
+  }
+  @keyframes bubbleTextIn {
+    from { opacity: 0; transform: translateY(6px); filter: blur(2px); }
+    to   { opacity: 1; transform: translateY(0); filter: blur(0); }
   }
   .bubble::after {
     content: '';
@@ -105,6 +117,20 @@
     border-left: 6px solid transparent;
     border-right: 0px solid transparent;
     border-top: 6px solid #fff;
+  }
+  @media (max-width: 720px) {
+    .bubble {
+      width: 200px;
+      max-width: min(200px, calc(100vw - 32px));
+      font-size: 15px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .bubble,
+    .bubble-text {
+      transition: none;
+      animation: none !important;
+    }
   }
   .clock-big {
     font-family: 'Barlow Condensed', Arial, sans-serif;
@@ -245,6 +271,7 @@
   /* ── YOUTUBE ── */
   #yt-wrap {
     flex: 1;
+    min-width: 0;
     background: #000;
     display: flex;
     align-items: center;
@@ -274,6 +301,81 @@
     height: 100%;
     object-fit: contain;
     object-position: bottom right;
+  }
+  #herna-avatars-stage .avatar-caption {
+    --bubble-width: min(560px, calc(100% - 24px));
+    position: absolute;
+    left: var(--bubble-left);
+    bottom: var(--speech-bottom);
+    width: var(--bubble-width);
+    background: #fff;
+    color: #141414;
+    border-radius: 18px;
+    box-shadow: 0 4px 20px #0006;
+    font-family: 'Barlow Condensed', Arial, sans-serif;
+    font-size: clamp(22px, 2.8vw, 44px);
+    font-weight: 700;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+    text-align: center;
+    padding: 10px 24px 14px;
+  }
+  .avatar-caption:not([data-effect]) {
+    opacity: 0;
+  }
+  .avatar-caption::after {
+    content: "";
+    position: absolute;
+    top: 100%;
+    left: clamp(16px, var(--speaker-x) - var(--bubble-left), 100% - 16px);
+    transform: translateX(-50%);
+    border: 9px solid transparent;
+    border-top: 12px solid #fff;
+  }
+  .avatar-caption.below-avatar {
+    transform: translateY(100%);
+  }
+  .avatar-caption.below-avatar::after {
+    top: auto;
+    bottom: 100%;
+    border-top: 0;
+    border-bottom: 12px solid #fff;
+  }
+  .avatar-caption-text {
+    display: block;
+  }
+  .avatar-caption-word {
+    display: inline-block;
+    max-width: 100%;
+    animation: var(--caption-effect) 340ms cubic-bezier(.2, .75, .3, 1) var(--word-delay) both;
+  }
+  .avatar-caption[data-effect="rise"] { --caption-effect: caption-rise; }
+  .avatar-caption[data-effect="reveal"] { --caption-effect: caption-reveal; }
+  .avatar-caption[data-effect="pop"] { --caption-effect: caption-pop; }
+
+  @keyframes caption-rise {
+    from { opacity: 0; transform: translateY(.45em); }
+    70% { opacity: 1; transform: translateY(-.07em); }
+  }
+  @keyframes caption-reveal {
+    from { opacity: 0; clip-path: inset(0 100% 0 0); transform: translateX(-.18em); }
+    to { opacity: 1; clip-path: inset(0); transform: translateX(0); }
+  }
+  @keyframes caption-pop {
+    from { opacity: 0; transform: scale(.78) rotate(-4deg); }
+    72% { opacity: 1; transform: scale(1.05) rotate(1deg); }
+  }
+  @media (max-width: 760px) {
+    #herna-avatars-stage .avatar-caption {
+      font-size: clamp(18px, 4vw, 30px);
+      padding: 6px 8px 8px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .avatar-caption-word {
+      animation: none;
+    }
   }
   #no-stream {
     text-align: center;
@@ -349,7 +451,7 @@
         <div class="date-label" id="date-label"></div>
       </div>
       <div class="mascot-wrap" id="mascot-wrap">
-        <div class="bubble" id="bubble"></div>
+        <div class="bubble" id="bubble" role="status" aria-live="polite"><span class="bubble-text"></span></div>
         <img class="mascot-img" src="https://geomagl.github.io/herna-tv/UncleGoalieOn.png" alt="">
       </div>
     </div>
@@ -602,8 +704,12 @@ function getNextWarmupName(curIdx){
 
 function showBubble(name){
   const bubble = document.getElementById("bubble");
+  const bubbleText = bubble.querySelector(".bubble-text");
   const msg = messages[bubbleIndex % messages.length];
-  bubble.textContent = msg.replace(/{name}/g, name||"hráč");
+  bubbleText.textContent = msg.replace(/{name}/g, name||"hráč");
+  bubble.classList.remove("text-in");
+  void bubble.offsetWidth;
+  bubble.classList.add("text-in");
   bubble.classList.add("visible");
   bubbleIndex++;
 }
