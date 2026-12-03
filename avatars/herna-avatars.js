@@ -587,7 +587,7 @@
 
   var wrap = document.createElement("div");
   wrap.id = "herna-avatars-stage";
-  wrap.style.cssText = "position:absolute;left:0;right:0;bottom:0;height:100%;pointer-events:none;overflow:hidden;z-index:25;";
+  wrap.style.cssText = "position:absolute;left:0;right:0;bottom:0;height:100%;pointer-events:none;overflow:hidden;";
   var canvas = document.createElement("canvas");
   canvas.style.cssText = "width:100%;height:100%;display:block;";
   var caption = document.createElement("div");
@@ -614,6 +614,9 @@
   var actionPool = ["sprint", "sprint", "hop", "hop", "crawl", "climb", "chase", "juggle", "pushups", "wave", "fart", "lie", "finger", "celebrate"];
   var gagLines = { poop: "Ups… rozhodčí, máme technickou pauzu!", armGag: "Au! Příště chytám jenom nohama." };
   var moveSpeeds = { sprint: 3.2, hop: 1.8, crawl: 1.25 };
+  var REST_DURATION = 180;
+  var nextRestAt = performance.now() + 30000;
+  var restEndsAt = 0;
   // Pět typů pohybu × deset kombinací tempa a rozsahu.
   var generatedMoves = ["sprint", "hop", "crawl", "climb", "dance"];
   var moveTempos = [0.8, 0.9, 1, 1.15, 1.3];
@@ -628,7 +631,7 @@
   }
   function doAction(a) {
     // rozdělanou akci s míčem nebo na zemi nepřerušujeme
-    if (/^(kick|juggle|slide|fall|lie|pushups|hop|climb|climb-approach|poop|armGag)$/.test(av.state)) return;
+    if (/^(kick|juggle|slide|fall|lie|pushups|hop|climb|climb-approach|poop|armGag|rest-.*)$/.test(av.state)) return;
     if (a === "chase" || a === "juggle") startChase(a === "juggle");
     else if (a === "walk") startWalk();
     else if (a === "climb") {
@@ -652,6 +655,10 @@
     // Přechod po dokončení akce neblokují pravidla pro přerušení hláškou.
     setState("idle", 0);
     var choice = Math.random();
+    if (performance.now() >= nextRestAt && W >= 160 && Math.random() < 0.18) {
+      setState("rest-approach", 0);
+      return;
+    }
     if (choice < 0.12) {
       doAction(Math.random() < 0.5 ? "poop" : "armGag");
     } else if (choice < 0.78) {
@@ -673,6 +680,27 @@
       speed = CFG.walkSpeed;
       if (av.x < 60) av.facing = 1; else if (av.x > W - 60) av.facing = -1;
       if (av.timer <= 0) nextState();
+    } else if (av.state === "rest-approach") {
+      var corner = Math.min(115, W / 2);
+      speed = CFG.walkSpeed * 1.6;
+      av.facing = av.x < corner ? 1 : -1;
+      if (Math.abs(av.x - corner) <= speed * dt) {
+        av.x = corner;
+        av.facing = 1;
+        speed = 0;
+        setState("rest-drink", 2.8);
+      }
+    } else if (av.state === "rest-drink" && av.timer <= 0) {
+      setState("rest-lie", REST_DURATION);
+      restEndsAt = performance.now() + REST_DURATION * 1000;
+    } else if (av.state === "rest-lie" && performance.now() >= restEndsAt) {
+      setState("rest-rise", 1.4);
+    } else if (av.state === "rest-rise" && av.timer <= 0) {
+      nextRestAt = performance.now() + 12 * 60 * 1000;
+      setState("walk", 4);
+      av.facing = 1;
+    } else if (/^rest-/.test(av.state)) {
+      // Scénka zůstává na místě; hlášky mají vlastní časovač.
     } else if (moveSpeeds[av.state]) {
       speed = CFG.walkSpeed * moveSpeeds[av.state] * moveTempos[moveStyle % 5];
       if (av.x <= 42) av.facing = 1;
@@ -772,11 +800,26 @@
     var t = av.t, st = av.state, k = 1, p = { lf: 0, lb: 0, af: 0, ab: 0, rot: 0, hip: 12, jump: 0, finger: false };
     var tempo = moveTempos[moveStyle % 5];
     var big = moveStyle >= 5;
-    if (/^(walk|chase|sprint|climb-approach)$/.test(st) && av.vx !== 0) {
+    if (/^(walk|chase|sprint|climb-approach|rest-approach)$/.test(st) && av.vx !== 0) {
       var run = st !== "walk", A = run ? 0.95 : 0.55, s = Math.sin(av.ph);
       p.lf = A * s; p.lb = -A * s; p.af = -A * 0.9 * s; p.ab = A * 0.9 * s;
       p.rot = run ? (big ? 0.28 : 0.14) : 0.03;
       p.hip = 12 + Math.abs(Math.cos(av.ph)) * (run ? 0.9 : 0.4);
+    } else if (st === "rest-drink") {
+      var sip = Math.max(0, Math.min(1, t / 0.5, (1.95 - t) / 0.35));
+      var slump = Math.max(0, Math.min(1, (t - 1.95) / 0.85));
+      p.af = 0.75 + sip * 1.55;
+      p.rot = -0.13 * sip - 1.42 * slump;
+      p.hip = 12 - 9 * slump;
+      p.bottle = true;
+      p.bottleTilt = sip * 0.8;
+    } else if (st === "rest-lie" || st === "rest-rise") {
+      var lying = st === "rest-lie" ? 1 : Math.max(0, 1 - t / 1.4);
+      p.rot = -1.42 * lying;
+      p.hip = 12 - 9 * lying + Math.sin(t * 2) * 0.12 * lying;
+      p.af = 0.75 - 0.3 * lying;
+      p.lb = 0.35 * lying;
+      p.bottle = true;
     } else if (st === "hop") {
       var hopPhase = t / (0.8 / tempo);
       var airtime = Math.sin(Math.PI * (hopPhase % 1));
@@ -877,12 +920,20 @@
     part(-2, 10, boot, 2, C.white, sh);  // kopačka
     ctx.restore();
   }
-  function arm(x0, a, sh, finger) {
+  function arm(x0, a, sh, finger, bottle, bottleTilt) {
     ctx.save(); ctx.translate(x0, -23); ctx.rotate(-a);
     part(-1.5, -1, 3, 10, C.red, sh);    // rukáv
     part(-1.7, 9, 3.4, 3, C.white, sh);  // rukavice
     part(-1.7, 9, 3.4, 0.7, C.whiteD, sh);
     if (finger) { part(-1.7, 11.3, 3.4, 1.2, C.whiteD, sh); part(-0.5, 11.5, 1, 3.6, C.white, sh); }
+    if (bottle) {
+      ctx.translate(2.4, 10.5);
+      ctx.rotate(a - Math.PI / 2 + (bottleTilt || 0));
+      part(-2.2, -3, 4.4, 6, "#397653");
+      part(-1, -6.5, 2, 4, "#397653");
+      part(-1.1, -7, 2.2, 1.1, "#dfb956");
+      part(-2.2, -0.8, 4.4, 2.5, "#efe1ba");
+    }
     ctx.restore();
   }
   function hat(logoX) {
@@ -912,7 +963,7 @@
     part(0, -27, 4, 3, C.beard);
     part(-1.5, -26, 1.5, 2, C.beard);
     hat(1.5);
-    arm(0, p.af, false, p.finger);
+    arm(0, p.af, false, p.finger, p.bottle, p.bottleTilt);
   }
   function drawFront(p) {
     ctx.translate(0, 12 - p.hip);
@@ -1066,13 +1117,18 @@
     }
     if (speech) {
       var headHeight = av.state === "crawl" ? 22 * U : 41 * U;
+      var speakerX = av.x;
+      if (av.state === "rest-lie" || av.state === "rest-rise" || av.state === "rest-drink") {
+        headHeight = (avatarPose.hip + 30 * Math.cos(avatarPose.rot)) * U;
+        speakerX += 16 * U * Math.sin(avatarPose.rot);
+      }
       var above = CFG.bottomOffset + headHeight + avatarPose.jump + 12;
       var below = above + caption.offsetHeight > h - 10 && avatarPose.jump > caption.offsetHeight + 20;
       caption.classList.toggle("below-avatar", below);
       caption.style.setProperty("--speech-bottom", (below ? CFG.bottomOffset + avatarPose.jump - 12 : above) + "px");
       var bubbleWidth = Math.min(560, W - 24);
-      var bubbleLeft = Math.max(12, Math.min(W - 12 - bubbleWidth, av.x - bubbleWidth / 2));
-      caption.style.setProperty("--speaker-x", av.x + "px");
+      var bubbleLeft = Math.max(12, Math.min(W - 12 - bubbleWidth, speakerX - bubbleWidth / 2));
+      caption.style.setProperty("--speaker-x", speakerX + "px");
       caption.style.setProperty("--bubble-left", bubbleLeft + "px");
     }
 
