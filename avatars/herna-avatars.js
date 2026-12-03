@@ -520,42 +520,32 @@
     "Statisticky je penalta pro střelce výhodná. Proto každý chycený pokus v rozstřelu tolik rozhoduje.",
   ];
   var statsMonth = "Listopad 2026";
-  // Pořadí podle rozdílu proti srovnatelnému průměru na 100 střel.
-  // Jméno, střely, zákroky, úspěšnost, srovnatelný průměr, rozdíl/100,
-  // správný směr, směny, střely/směnu. Hodnoty jsou převzaté ze žebříčku.
+  // Jméno, zákroky a úspěšnost v procentech.
   var monthlyGoalies = [
-    ["Yann","1472","974","66,2","53,1","+13,0","82","10","147"],
-    ["Wladimiro","2646","1693","64,0","52,3","+11,7","71","18","147"],
-    ["Manuel","1896","1201","63,3","52,5","+10,8","73","14","135"],
-    ["Kasper","2749","1694","61,6","53,0","+8,6","69","19","145"],
-    ["Gianluigi","2296","1379","60,1","53,6","+6,5","72","16","144"],
-    ["Hugo","3295","1774","53,8","53,7","+0,2","59","22","150"],
-    ["Rui","2622","1379","52,6","53,4","−0,8","59","19","138"],
-    ["Thibaut","3270","1692","51,7","53,4","−1,7","69","22","149"],
-    ["Bart","1324","686","51,8","54,0","−2,2","66","10","132"],
-    ["Konstantinos","300","145","48,3","51,2","−2,9","64","2","150"],
-    ["Unai","2523","1271","50,4","53,6","−3,2","56","18","140"],
-    ["Dean","1686","840","49,8","53,4","−3,6","53","12","141"],
-    ["Jose","2070","1024","49,5","53,4","−4,0","65","14","148"],
-    ["Emil","1172","535","45,6","52,5","−6,9","53","8","147"],
-    ["Pietro","1299","584","45,0","53,4","−8,4","52","9","144"],
-    ["Denes","574","243","42,3","53,6","−11,2","61","4","144"],
-    ["Mike","475","197","41,5","55,7","−14,3","55","3","158"],
-    ["Bento","1422","538","37,8","53,8","−15,9","49","10","142"],
-    ["Noah","1275","461","36,2","52,6","−16,5","51","9","142"],
+    ["Yann",974,"66,2"],
+    ["Wladimiro",1693,"64,0"],
+    ["Manuel",1201,"63,3"],
+    ["Kasper",1694,"61,6"],
+    ["Gianluigi",1379,"60,1"],
+    ["Hugo",1774,"53,8"],
+    ["Rui",1379,"52,6"],
+    ["Thibaut",1692,"51,7"],
+    ["Bart",686,"51,8"],
+    ["Konstantinos",145,"48,3"],
+    ["Unai",1271,"50,4"],
+    ["Dean",840,"49,8"],
+    ["Jose",1024,"49,5"],
+    ["Emil",535,"45,6"],
+    ["Pietro",584,"45,0"],
+    ["Denes",243,"42,3"],
+    ["Mike",197,"41,5"],
+    ["Bento",538,"37,8"],
+    ["Noah",461,"36,2"],
   ];
   var statsNumber = new Intl.NumberFormat("cs-CZ");
-  var MONTHLY_STATS = [
-    statsMonth + " v aréně: 34 366 střel, 18 310 zákroků, úspěšnost 53,3 %. Správný směr: 63 %.",
-    statsMonth + ": srovnatelný průměr úspěšnosti byl 53,3 %. Celá aréna je proti němu na nule."
-  ].concat(monthlyGoalies.flatMap(function (row, index) {
-    var name = row[0], shots = statsNumber.format(Number(row[1])), saves = statsNumber.format(Number(row[2]));
-    return [
-      statsMonth + " · " + name + " (#" + (index + 1) + "): " + saves + " zákroků z " + shots + " střel. Úspěšnost: " + row[3] + " %.",
-      statsMonth + " · " + name + ": srovnatelný průměr " + row[4] + " %, rozdíl proti němu " + row[5] + " zákroku na 100 střel.",
-      statsMonth + " · " + name + ": správný směr " + row[6] + " %. Směny: " + row[7] + ", střel na směnu: " + row[8] + "."
-    ];
-  }));
+  var MONTHLY_STATS = monthlyGoalies.map(function ([name, saves, rate]) {
+    return statsMonth + " · " + name + ": " + statsNumber.format(saves) + " zákroků, úspěšnost " + rate + " %.";
+  });
   var nextStatIndex = 0;
   var showStatNext = true;
   var phraseDeck = [];
