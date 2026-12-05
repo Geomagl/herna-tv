@@ -607,6 +607,7 @@
   var REST_DURATION = 180;
   var nextRestAt = performance.now() + 30000;
   var restEndsAt = 0;
+  var nextPeeAt = performance.now() + 60000; // první po minutě, pak zhruba každé 3 min
   // Pět typů pohybu × deset kombinací tempa a rozsahu.
   var generatedMoves = ["sprint", "hop", "crawl", "climb", "dance"];
   var moveTempos = [0.8, 0.9, 1, 1.15, 1.3];
@@ -649,8 +650,11 @@
       setState("rest-approach", 0);
       return;
     }
-    if (choice < 0.12) {
-      doAction(["poop", "armGag", "pee"][Math.floor(Math.random() * 3)]);
+    if (performance.now() >= nextPeeAt) {
+      nextPeeAt = performance.now() + (150 + Math.random() * 60) * 1000;
+      doAction("pee");
+    } else if (choice < 0.12) {
+      doAction(Math.random() < 0.5 ? "poop" : "armGag");
     } else if (choice < 0.78) {
       moveStyle = Math.floor(Math.random() * 10);
       var move = generatedMoves[Math.floor(Math.random() * generatedMoves.length)];
@@ -964,9 +968,8 @@
     hat(1.5);
     arm(0, p.af, false, p.finger, p.bottle, p.bottleTilt);
     if (p.pee) {
-      // cenzura: pixelová mozaika přes rozkrok
-      var mosaic = ["#e3a77c", "#c68a60", "#f0c09a", "#b9784f"];
-      for (var mx = 0; mx < 3; mx++) for (var my = 0; my < 2; my++) part(2 + mx * 1.4, -14.2 + my * 1.4, 1.4, 1.4, mosaic[(mx + my * 2 + Math.floor(av.t * 6)) % 4]);
+      part(2.5, -13.4, 2.6, 1.1, C.skin);
+      part(4.7, -13.4, 0.9, 1.1, C.skinD);
     }
   }
   function drawFront(p) {
