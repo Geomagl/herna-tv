@@ -1,6 +1,6 @@
 /* Kostičkový maskot Penalty Arena: chodí u spodku streamu, honí míč, žongluje a hlásí hlášky */
 (function () {
-  var CFG = { height: 150, walkSpeed: 70, bottomOffset: 6, speechMin: 6.5, speechExtra: 2.5, speechDuration: 5.5 };
+  var CFG = { height: 98, walkSpeed: 70, bottomOffset: 6, speechMin: 6.5, speechExtra: 2.5, speechDuration: 5.5 };
   // {name} = aktuální hráč, {next} = další na řadě; druhá položka = co u toho maskot udělá
   var PHRASES = [
     ["Dělej a dej do toho všechno! {name}, ukaž bombu k tyči!", "chase"],
@@ -600,7 +600,7 @@
   var lastCaptionEffect = Math.floor(Math.random() * captionEffects.length);
   window.__hernaAvatar = { av: av, ball: ball }; // pro ladění v konzoli
 
-  var DUR = { idle: 1.2, wave: 2, celebrate: 1.8, lie: 2.5, pushups: 3, fart: 1.8, finger: 2, sprint: 2.5, hop: 2.4, crawl: 3, climb: 4.2, poop: 3.2, armGag: 3.6 };
+  var DUR = { idle: 1.2, wave: 2, celebrate: 1.8, lie: 2.5, pushups: 3, fart: 1.8, finger: 2, sprint: 2.5, hop: 2.4, crawl: 3, climb: 4.2, poop: 3.2, armGag: 3.6, pee: 6 };
   var actionPool = ["sprint", "sprint", "hop", "hop", "crawl", "climb", "chase", "juggle", "pushups", "wave", "fart", "lie", "finger", "celebrate"];
   var gagLines = { poop: "Ups… rozhodčí, máme technickou pauzu!", armGag: "Au! Příště chytám jenom nohama." };
   var moveSpeeds = { sprint: 3.2, hop: 1.8, crawl: 1.25 };
@@ -621,7 +621,7 @@
   }
   function doAction(a) {
     // rozdělanou akci s míčem nebo na zemi nepřerušujeme
-    if (/^(kick|juggle|slide|fall|lie|pushups|hop|climb|climb-approach|poop|armGag|rest-.*)$/.test(av.state)) return;
+    if (/^(kick|juggle|slide|fall|lie|pushups|hop|climb|climb-approach|poop|armGag|pee|rest-.*)$/.test(av.state)) return;
     if (a === "chase" || a === "juggle") startChase(a === "juggle");
     else if (a === "walk") startWalk();
     else if (a === "climb") {
@@ -650,7 +650,7 @@
       return;
     }
     if (choice < 0.12) {
-      doAction(Math.random() < 0.5 ? "poop" : "armGag");
+      doAction(["poop", "armGag", "pee"][Math.floor(Math.random() * 3)]);
     } else if (choice < 0.78) {
       moveStyle = Math.floor(Math.random() * 10);
       var move = generatedMoves[Math.floor(Math.random() * generatedMoves.length)];
@@ -754,6 +754,10 @@
         if (!MONTHLY_STATS.length && !av.speech) { av.speech = "Prrrr…"; av.speechTimer = 1.6; }
       }
       if (av.timer <= 0) nextState();
+    } else if (av.state === "pee") {
+      // hláška přebíjí i rotaci statistik
+      if (!av.kicked && av.t >= 4.4) { av.kicked = true; av.speech = "Lepší jak sex"; av.speechTimer = 2.4; }
+      if (av.timer <= 0) startActiveMove();
     } else if (av.timer <= 0) nextState();
 
     var front = FRONT[av.state] || (av.state === "armGag" && av.t >= 0.8);
@@ -886,6 +890,11 @@
       } else {
         p.af = 0.3; p.ab = 0.6; p.sling = true;
       }
+    } else if (st === "pee") {
+      k = Math.min(1, t / 0.4, av.timer / 0.5);
+      var shake = t > 3.9 && t < 4.4 ? 0.25 * Math.sin(t * 40) : 0;
+      p.rot = -0.1; p.af = 0.45 + shake; p.ab = 0.35; p.lf = 0.12; p.lb = -0.12;
+      p.pee = t > 0.5;
     } else if (st === "fart") {
       p.rot = 0.25; p.af = 0.3; p.ab = -0.4; p.jump = t > 0.4 && t < 0.55 ? 3 : 0;
     } else {
@@ -954,6 +963,11 @@
     part(-1.5, -26, 1.5, 2, C.beard);
     hat(1.5);
     arm(0, p.af, false, p.finger, p.bottle, p.bottleTilt);
+    if (p.pee) {
+      // cenzura: pixelová mozaika přes rozkrok
+      var mosaic = ["#e3a77c", "#c68a60", "#f0c09a", "#b9784f"];
+      for (var mx = 0; mx < 3; mx++) for (var my = 0; my < 2; my++) part(2 + mx * 1.4, -14.2 + my * 1.4, 1.4, 1.4, mosaic[(mx + my * 2 + Math.floor(av.t * 6)) % 4]);
+    }
   }
   function drawFront(p) {
     ctx.translate(0, 12 - p.hip);
@@ -1022,6 +1036,29 @@
     ctx.restore();
   }
 
+  function drawPee(floorY, p) {
+    var t = av.t, flow = Math.min(1, Math.max(0, (t - 0.8) / 0.4, 0)) * Math.min(1, Math.max(0, (3.9 - t) / 0.3));
+    var poolT = Math.max(0, Math.min(1, (t - 1) / 2.6));
+    var fade = Math.min(1, av.timer / 0.5);
+    if (poolT > 0) {
+      ctx.fillStyle = "rgba(235,200,40," + (0.6 * fade) + ")";
+      ctx.beginPath(); ctx.ellipse(av.x + av.facing * 20 * U, floorY, (3 + 9 * poolT) * U, (0.8 + 1.2 * poolT) * U, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    if (flow <= 0) return;
+    var sx = av.x + av.facing * 5.6 * U, sy = floorY - (p.hip - 0.6) * U;
+    var ex = av.x + av.facing * (8 + 12 * flow) * U;
+    ctx.save();
+    ctx.strokeStyle = "rgba(250,215,50,0.95)";
+    ctx.lineWidth = Math.max(1.5, 0.7 * U);
+    ctx.lineCap = "round";
+    ctx.setLineDash([6, 3]);
+    ctx.lineDashOffset = -t * 90;
+    ctx.beginPath(); ctx.moveTo(sx, sy);
+    ctx.quadraticCurveTo(sx + av.facing * 9 * U, sy - 6 * U, ex, floorY);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   var last = performance.now();
   function loop(now) {
     // #yt-wrap se přepisuje přes innerHTML při změně streamu, takže se připojíme znovu
@@ -1072,6 +1109,7 @@
       part(pileX - 9, floorY - 10, 18, 5, "#875026");
       part(pileX - 4, floorY - 15, 10, 5, "#a86837");
     }
+    if (av.state === "pee") drawPee(floorY, avatarPose);
     drawAvatar(floorY, avatarPose);
     puffs.forEach(function (p) {
       ctx.fillStyle = "rgba(130,165,55," + Math.min(0.55, p.life * 0.4) + ")";
@@ -1116,7 +1154,7 @@
       var below = above + caption.offsetHeight > h - 10 && avatarPose.jump > caption.offsetHeight + 20;
       caption.classList.toggle("below-avatar", below);
       caption.style.setProperty("--speech-bottom", (below ? CFG.bottomOffset + avatarPose.jump - 12 : above) + "px");
-      var bubbleWidth = Math.min(560, W - 24);
+      var bubbleWidth = Math.min(420, W - 24);
       var bubbleLeft = Math.max(12, Math.min(W - 12 - bubbleWidth, speakerX - bubbleWidth / 2));
       caption.style.setProperty("--speaker-x", speakerX + "px");
       caption.style.setProperty("--bubble-left", bubbleLeft + "px");
