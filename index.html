@@ -268,6 +268,22 @@
 
   .slot-dim { opacity: 0.6; }
 
+  #simple-toggle {
+    margin-top: 8px;
+    padding: 8px 12px;
+    background: transparent;
+    color: #777;
+    border: 1px solid #333;
+    border-radius: 4px;
+    font: 700 11px 'Barlow', Arial, sans-serif;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+  /* Zjednodušený režim pro pomalé TV: bez animací, sněhu, panáčka a textů */
+  body.simple *, body.simple *::before, body.simple *::after { animation: none !important; transition: none !important; }
+  body.simple #snow-overlay, body.simple #herna-avatars-stage, body.simple #mascot-overlay, body.simple .bubble { display: none !important; }
+
   /* ── YOUTUBE ── */
   #yt-wrap {
     flex: 1;
@@ -508,6 +524,7 @@
         <div class="ns-name" id="next2-name">—</div>
         <div class="ns-time" id="next2-time"></div>
       </div>
+      <button type="button" id="simple-toggle"></button>
     </div>
 
   </div>
@@ -810,7 +827,7 @@ function checkOverlay(){
 function playMascotOverlay(){
   const overlay = document.getElementById("mascot-overlay");
   const video   = document.getElementById("mascot-video");
-  if(!overlay || !video) return;
+  if(!overlay || !video || document.body.classList.contains("simple")) return;
 
   video.currentTime = 0;
   video.muted = false;
@@ -821,6 +838,19 @@ function playMascotOverlay(){
     overlay.classList.remove("visible");
   };
 }
+
+/* ── Zjednodušený režim — volba se pamatuje v prohlížeči dané TV ── */
+function setSimple(on){
+  document.body.classList.toggle("simple", on);
+  if(on) document.getElementById("mascot-video").pause(); // jinak by běžící video dál hrálo zvuk
+  document.getElementById("simple-toggle").textContent = on ? "Plná verze" : "Zjednodušit";
+  try { localStorage.setItem("herna-simple", on ? "1" : ""); } catch(e) {}
+  dispatchEvent(new Event("herna-simple")); // sníh a panáček podle toho zastaví / spustí smyčku
+}
+let simpleSaved = false;
+try { simpleSaved = localStorage.getItem("herna-simple") === "1"; } catch(e) {}
+setSimple(simpleSaved || new URLSearchParams(location.search).has("simple"));
+document.getElementById("simple-toggle").addEventListener("click", ()=>setSimple(!document.body.classList.contains("simple")));
 
 tick();
 setInterval(tick,1000);
@@ -958,6 +988,7 @@ document.addEventListener("touchmove",e=>e.preventDefault(),{passive:false});
   function restart() {
     cancelAnimationFrame(frame);
     lastFrame = undefined;
+    if (document.body.classList.contains("simple")) return;
     if (reducedMotion.matches) {
       ctx.clearRect(0, 0, width, height);
       drawBank(1);
@@ -968,6 +999,7 @@ document.addEventListener("touchmove",e=>e.preventDefault(),{passive:false});
 
   addEventListener("resize", resize);
   reducedMotion.addEventListener("change", restart);
+  addEventListener("herna-simple", restart);
   resize();
 })();
 </script>

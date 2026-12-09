@@ -1063,7 +1063,16 @@
   }
 
   var last = performance.now();
+  var running = true;
+  // Zjednodušený režim (tlačítko v index.html) smyčku úplně zastaví, ať pomalá TV nepočítá animaci
+  addEventListener("herna-simple", function () {
+    if (running || document.body.classList.contains("simple")) return;
+    running = true;
+    last = performance.now();
+    requestAnimationFrame(loop);
+  });
   function loop(now) {
+    if (document.body.classList.contains("simple")) { running = false; return; }
     // #yt-wrap se přepisuje přes innerHTML při změně streamu, takže se připojíme znovu
     var host = document.getElementById("yt-wrap");
     if (host && wrap.parentNode !== host) host.appendChild(wrap);
