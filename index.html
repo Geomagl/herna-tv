@@ -771,6 +771,33 @@ function extractVideoId(url){
 }
 
 let currentVideoId=null;
+let ytPlayer=null, ytStuck=0;
+
+// Přehrávač přes IFrame API, aby šel hlídat: slabé TV ho občas shodí na bílou obrazovku s tlačítkem play
+function mountYT(vid){
+  try{ if(ytPlayer) ytPlayer.destroy(); }catch(e){}
+  ytPlayer=null; ytStuck=0;
+  document.getElementById("yt-wrap").innerHTML='<div id="yt-player"></div>';
+  if(!window.YT||!YT.Player) return; // API se ještě načítá, onYouTubeIframeAPIReady to dořeší
+  ytPlayer=new YT.Player("yt-player",{
+    videoId:vid,
+    playerVars:{autoplay:1,mute:1,controls:1,playsinline:1},
+    events:{onReady:e=>{e.target.mute();e.target.playVideo();}}
+  });
+}
+window.onYouTubeIframeAPIReady=()=>{ if(currentVideoId) mountYT(currentVideoId); };
+(()=>{const t=document.createElement("script");t.src="https://www.youtube.com/iframe_api";document.head.appendChild(t);})();
+
+// Hlídač: když video 10 s nehraje, nakopnout; když ani po 30 s, postavit přehrávač znovu
+setInterval(()=>{
+  if(!currentVideoId||document.hidden) return;
+  if(!ytPlayer){ if(window.YT&&YT.Player) mountYT(currentVideoId); return; }
+  const st=ytPlayer.getPlayerState?ytPlayer.getPlayerState():-1;
+  if(st===1||st===3){ ytStuck=0; return; } // 1 = hraje, 3 = načítá
+  ytStuck+=5;
+  if(ytStuck===10){ try{ ytPlayer.mute(); ytPlayer.playVideo(); }catch(e){} }
+  else if(ytStuck>=30) mountYT(currentVideoId);
+},5000);
 
 function loadAll(){
   const nc=Date.now();
@@ -779,7 +806,7 @@ function loadAll(){
     const vid=extractVideoId(d.url||"");
     if(vid&&vid!==currentVideoId){
       currentVideoId=vid;
-      document.getElementById("yt-wrap").innerHTML=`<iframe src="https://www.youtube.com/embed/${vid}?autoplay=1&mute=1&controls=1" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;
+      mountYT(vid);
     }
   }).catch(()=>{});
   fetch(`${base}/labels.json?nocache=${nc}`).then(r=>r.json()).then(d=>{
@@ -838,7 +865,8 @@ function playMascotOverlay(){
 /* ── Zjednodušený režim — volba se pamatuje v prohlížeči dané TV ── */
 function setSimple(on){
   document.body.classList.toggle("simple", on);
-  if(on) document.getElementById("mascot-video").pause(); // jinak by běžící video dál hrálo zvuk
+  const mv=document.getElementById("mascot-video");
+  if(on&&mv) mv.pause(); // jinak by běžící video dál hrálo zvuk
   document.getElementById("simple-toggle").textContent = on ? "Plná verze" : "Zjednodušit";
   try { localStorage.setItem("herna-simple", on ? "1" : ""); } catch(e) {}
   dispatchEvent(new Event("herna-simple")); // sníh a panáček podle toho zastaví / spustí smyčku
