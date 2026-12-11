@@ -1064,6 +1064,7 @@
 
   var last = performance.now();
   var running = true;
+  var captionH = 0, captionPos = "", tailX = "";
   // Zjednodušený režim (tlačítko v index.html) smyčku úplně zastaví, ať pomalá TV nepočítá animaci
   addEventListener("herna-simple", function () {
     if (running || document.body.classList.contains("simple")) return;
@@ -1073,6 +1074,8 @@
   });
   function loop(now) {
     if (document.body.classList.contains("simple")) { running = false; return; }
+    // TV prohlížeče nezvládají 60 fps přes video: 30 fps stačí
+    if (now - last < 30) { requestAnimationFrame(loop); return; }
     // #yt-wrap se přepisuje přes innerHTML při změně streamu, takže se připojíme znovu
     var host = document.getElementById("yt-wrap");
     if (host && wrap.parentNode !== host) host.appendChild(wrap);
@@ -1081,7 +1084,7 @@
     last = now;
     W = wrap.clientWidth || 900;
     var h = wrap.clientHeight || 300;
-    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    var dpr = 1; // pixel-art, vyšší DPR jen 4× zvětší plochu k překreslení
     if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(h * dpr); }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, h);
@@ -1154,6 +1157,7 @@
       } else {
         delete caption.dataset.effect;
       }
+      captionH = caption.offsetHeight; // měřit jen při změně textu, ne každý snímek
     }
     if (speech) {
       var headHeight = av.state === "crawl" ? 22 * U : 41 * U;
@@ -1163,13 +1167,16 @@
         speakerX += 16 * U * Math.sin(avatarPose.rot);
       }
       var above = CFG.bottomOffset + headHeight + avatarPose.jump + 12;
-      var below = above + caption.offsetHeight > h - 10 && avatarPose.jump > caption.offsetHeight + 20;
+      var below = above + captionH > h - 10 && avatarPose.jump > captionH + 20;
       caption.classList.toggle("below-avatar", below);
-      caption.style.setProperty("--speech-bottom", (below ? CFG.bottomOffset + avatarPose.jump - 12 : above) + "px");
+      var bottom = Math.round(below ? CFG.bottomOffset + avatarPose.jump - 12 : above);
       var bubbleWidth = Math.min(420, W - 24);
-      var bubbleLeft = Math.max(12, Math.min(W - 12 - bubbleWidth, speakerX - bubbleWidth / 2));
-      caption.style.setProperty("--speaker-x", speakerX + "px");
-      caption.style.setProperty("--bubble-left", bubbleLeft + "px");
+      var bubbleLeft = Math.round(Math.max(12, Math.min(W - 12 - bubbleWidth, speakerX - bubbleWidth / 2)));
+      // transform místo left/bottom = jen kompozice, žádný layout každý snímek
+      var pos = "translate(" + bubbleLeft + "px," + (below ? "calc(100% - " + bottom + "px)" : -bottom + "px") + ")";
+      if (pos !== captionPos) caption.style.transform = captionPos = pos;
+      var tx = Math.round(speakerX - bubbleLeft) + "px";
+      if (tx !== tailX) caption.style.setProperty("--tail-x", tailX = tx);
     }
 
     requestAnimationFrame(loop);

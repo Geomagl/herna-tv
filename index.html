@@ -105,8 +105,8 @@
     animation: bubbleTextIn 0.45s ease-out both;
   }
   @keyframes bubbleTextIn {
-    from { opacity: 0; transform: translateY(6px); filter: blur(2px); }
-    to   { opacity: 1; transform: translateY(0); filter: blur(0); }
+    from { opacity: 0; transform: translateY(6px); }
+    to   { opacity: 1; transform: translateY(0); }
   }
   .bubble::after {
     content: '';
@@ -326,20 +326,19 @@
     --bubble-width: min(420px, calc(100% - 24px));
     --bubble-fill: rgba(255, 255, 255, 0.16);
     position: absolute;
-    left: var(--bubble-left);
-    bottom: var(--speech-bottom);
+    left: 0;
+    bottom: 0;
     width: var(--bubble-width);
-    /* liquid glass: rozmazané pozadí + světelný okraj */
+    will-change: transform;
+    /* "glass" bez backdrop-filteru: blur přes živé video TV nezvládne */
     background:
-      radial-gradient(120% 80% at 20% 0%, rgba(255,255,255,0.35), transparent 55%),
-      linear-gradient(160deg, rgba(255,255,255,0.22), rgba(255,255,255,0.06));
-    -webkit-backdrop-filter: blur(14px) saturate(180%);
-    backdrop-filter: blur(14px) saturate(180%);
+      radial-gradient(120% 80% at 20% 0%, rgba(255,255,255,0.28), transparent 55%),
+      linear-gradient(160deg, rgba(60,60,70,0.82), rgba(25,25,30,0.78));
     border: 1px solid rgba(255,255,255,0.45);
     color: #fff;
     text-shadow: 0 1px 3px rgba(0,0,0,0.55);
     border-radius: 26px;
-    box-shadow: inset 0 1px 1px rgba(255,255,255,0.7), inset 0 -8px 16px rgba(255,255,255,0.08), 0 8px 28px rgba(0,0,0,0.35);
+    box-shadow: inset 0 1px 1px rgba(255,255,255,0.7);
     font-family: 'Barlow Condensed', Arial, sans-serif;
     font-size: clamp(15px, 1.7vw, 28px);
     font-weight: 600;
@@ -356,15 +355,12 @@
     content: "";
     position: absolute;
     top: 100%;
-    left: clamp(18px, var(--speaker-x) - var(--bubble-left), 100% - 18px);
+    left: clamp(18px, var(--tail-x), 100% - 18px);
     transform: translateX(-50%);
     width: 16px;
     height: 10px;
     background: rgba(255,255,255,0.3);
     clip-path: polygon(0 0, 100% 0, 50% 100%);
-  }
-  .avatar-caption.below-avatar {
-    transform: translateY(100%);
   }
   .avatar-caption.below-avatar::after {
     top: auto;
@@ -388,8 +384,8 @@
     70% { opacity: 1; transform: translateY(-.07em); }
   }
   @keyframes caption-reveal {
-    from { opacity: 0; clip-path: inset(0 100% 0 0); transform: translateX(-.18em); }
-    to { opacity: 1; clip-path: inset(0); transform: translateX(0); }
+    from { opacity: 0; transform: translateX(-.4em); }
+    to { opacity: 1; transform: translateX(0); }
   }
   @keyframes caption-pop {
     from { opacity: 0; transform: scale(.78) rotate(-4deg); }
@@ -924,11 +920,11 @@ document.addEventListener("touchmove",e=>e.preventDefault(),{passive:false});
   function resize() {
     width = canvas.clientWidth;
     height = canvas.clientHeight;
-    const scale = Math.min(devicePixelRatio || 1, 2);
+    const scale = 1; // DPR 2 = 4× víc pixelů k překreslení přes celou obrazovku
     canvas.width = Math.round(width * scale);
     canvas.height = Math.round(height * scale);
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
-    const count = Math.min(120, Math.round(width * height / 14500));
+    const count = Math.min(50, Math.round(width * height / 30000));
     flakes = Array.from({ length: count }, () => ({
       x: Math.random() * width,
       y: Math.random() * height,
@@ -962,6 +958,7 @@ document.addEventListener("touchmove",e=>e.preventDefault(),{passive:false});
   }
 
   function tick(now) {
+    if (lastFrame !== undefined && now - lastFrame < 30) { frame = requestAnimationFrame(tick); return; } // 30 fps
     const dt = lastFrame === undefined ? 0 : Math.min(0.05, (now - lastFrame) / 1000);
     lastFrame = now;
     ctx.clearRect(0, 0, width, height);
